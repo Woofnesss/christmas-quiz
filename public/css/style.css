@@ -1,0 +1,12 @@
+@font-face { font-family: 'Patrick Hand'; src: url(../fonts/patrick-hand-latin-400-normal.woff2) format('woff2'); font-display: swap; }
+:root { --ink: #3b2f1a; --paper: #fff6bd; --edge: #8d8159; --sky: #94e9ff; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--sky); font-family: 'Patrick Hand', system-ui, sans-serif; color: var(--ink); overflow: hidden; -webkit-user-select: none; user-select: none; }
+button, select, input { font: inherit; color: inherit; }
+.paper { background: var(--paper); border: 12px solid var(--edge); border-radius: 14px; }
+.btn { background: #2f9e4a; color: #fff; border: 4px solid #1f6e32; border-radius: 12px; padding: 6px 22px; font-size: 30px; cursor: pointer; }
+.btn:disabled { background: #b9c4b5; border-color: #98a394; cursor: not-allowed; }
+.btn.small { font-size: 22px; padding: 2px 12px; border-width: 3px; }
+.btn.red { background: #d93a2b; border-color: #9e2318; }
+.btn.ghost { background: #fff; color: var(--ink); border-color: var(--edge); }
+select, input[type=text], input[type=tel] { background: #fff; border: 3px solid var(--edge); border-radius: 8px; padding: 2px 6px; font-size: 22px; }

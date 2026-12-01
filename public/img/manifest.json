@@ -1,0 +1,154 @@
+{
+ "stage": [
+  1280,
+  720
+ ],
+ "sprites": {
+  "bg2": {
+   "file": "bg2.png",
+   "x": 0,
+   "y": 476,
+   "w": 1280,
+   "h": 244
+  },
+  "bg4": {
+   "file": "bg4.png",
+   "x": 0,
+   "y": 551,
+   "w": 1280,
+   "h": 169
+  },
+  "bg5": {
+   "file": "bg5.png",
+   "x": 0,
+   "y": 367,
+   "w": 1280,
+   "h": 353
+  },
+  "box": {
+   "file": "box.png",
+   "x": 130,
+   "y": 37,
+   "w": 999,
+   "h": 320
+  },
+  "decor": {
+   "file": "decor.png",
+   "x": 110,
+   "y": 27,
+   "w": 1037,
+   "h": 347
+  },
+  "lights_off": {
+   "file": "lights_off.png",
+   "x": 102,
+   "y": 1,
+   "w": 1042,
+   "h": 394
+  },
+  "lights_on": {
+   "file": "lights_on.png",
+   "x": 103,
+   "y": 2,
+   "w": 1040,
+   "h": 388
+  },
+  "present": {
+   "file": "present.png",
+   "x": 423,
+   "y": 83,
+   "w": 439,
+   "h": 506
+  },
+  "mark_o": {
+   "file": "mark_o.png",
+   "x": 295,
+   "y": 93,
+   "w": 584,
+   "h": 553
+  },
+  "mark_x": {
+   "file": "mark_x.png",
+   "x": 342,
+   "y": 20,
+   "w": 574,
+   "h": 608
+  },
+  "snowball": {
+   "file": "snowball.png",
+   "x": 151,
+   "y": 96,
+   "w": 855,
+   "h": 555
+  },
+  "title": {
+   "file": "title.png",
+   "x": 10,
+   "y": 29,
+   "w": 1232,
+   "h": 687
+  },
+  "dot1": {
+   "file": "dot1.png",
+   "x": 278,
+   "y": 628,
+   "w": 30,
+   "h": 28
+  },
+  "dot2": {
+   "file": "dot2.png",
+   "x": 358,
+   "y": 629,
+   "w": 31,
+   "h": 29
+  },
+  "dot3": {
+   "file": "dot3.png",
+   "x": 445,
+   "y": 628,
+   "w": 29,
+   "h": 31
+  },
+  "buzzer_off": {
+   "file": "buzzer_off.jpg",
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 720
+  },
+  "buzzer_ready": {
+   "file": "buzzer_ready.jpg",
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 720
+  },
+  "buzzer_pressed": {
+   "file": "buzzer_pressed.jpg",
+   "x": 0,
+   "y": 0,
+   "w": 1280,
+   "h": 720
+  }
+ },
+ "chars": {
+  "idle": {
+   "n": 24
+  },
+  "answer": {
+   "n": 10
+  },
+  "yes": {
+   "n": 13
+  },
+  "no": {
+   "n": 19
+  },
+  "throw": {
+   "n": 17
+  },
+  "hit": {
+   "n": 7
+  }
+ }
+}

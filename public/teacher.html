@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Christmas Quiz - teacher remote</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  body { background: #fffbe6; overflow: auto; -webkit-user-select: auto; user-select: auto; }
+  main { max-width: 560px; margin: 0 auto; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+  .card { background: #fff; border: 4px solid var(--edge); border-radius: 14px; padding: 10px 14px; }
+  #join input { width: 100%; margin: 6px 0; font-size: 30px; }
+  #q { font-size: 30px; line-height: 1.15; }
+  #a { font-size: 34px; color: #1f7a38; }
+  .tag { font-size: 18px; opacity: .65; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid .btn { font-size: 34px; padding: 18px 6px; }
+  .wide { grid-column: 1 / -1; }
+  #who { font-size: 30px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="join" class="card">
+    <div style="font-size:30px">Teacher remote</div>
+    <input id="code" type="text" maxlength="4" placeholder="Room code" autocapitalize="characters">
+    <input id="pin" type="tel" maxlength="4" placeholder="PIN">
+    <button class="btn" id="go">Connect</button><div id="err" style="color:#b3261e"></div>
+  </div>
+  <div id="panel" style="display:none;gap:12px;flex-direction:column">
+    <div class="card"><div class="tag" id="status"></div><div id="q"></div><div class="tag" style="margin-top:8px">Answer</div><div id="a"></div></div>
+    <div class="card"><div class="tag">Buzzed in</div><div id="who">-</div></div>
+    <div class="grid">
+      <button class="btn" id="ok">○ Correct</button>
+      <button class="btn red" id="no">× Wrong</button>
+      <button class="btn ghost wide" id="next">Next</button>
+      <button class="btn ghost" id="skip">Skip question</button>
+      <button class="btn ghost" id="lobby">Back to lobby</button>
+    </div>
+    <div class="card tag" id="scores"></div>
+  </div>
+</main>
+<script src="/socket.io/socket.io.js"></script>
+<script src="js/shared.js"></script>
+<script src="js/teacher.js"></script>
+</body>
+</html>
