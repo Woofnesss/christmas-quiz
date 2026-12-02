@@ -14,7 +14,7 @@
     const box = $('#colors'); box.textContent = '';
     colors.forEach((c, i) => {
       const b = h('button'); b.style.setProperty('--c', c.css); b.disabled = taken.includes(i);
-      const img = h('img'); img.src = 'img/char/idle/00.png'; img.style.filter = c.filter;
+      const img = h('div'); img.style.cssText = 'width:100px;height:100px;margin:0 auto;background:url(img/char_idle.png) 0 0 / auto 100% no-repeat'; img.style.filter = c.filter;
       b.append(img, h('div', '', c.name)); b.onclick = () => join(i); box.append(b);
     });
   }

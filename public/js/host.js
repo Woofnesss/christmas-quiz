@@ -1,7 +1,15 @@
+// Christmas Quiz host screen - version 3
 (async () => {
+  const VERSION = 'v3';
   const socket = io();
   const stage = $('#stage'), world = $('#world'), ui = $('#ui');
-  const fit = () => { const s = Math.min(innerWidth / 1280, innerHeight / 720); stage.style.transform = `translate(${(innerWidth - 1280 * s) / 2}px,${(innerHeight - 720 * s) / 2}px) scale(${s})`; };
+  let EX = 0, EY = 0, onFit = () => { };   // extra stage units visible beyond the artwork on wide / tall windows
+  const fit = () => {
+    const s = Math.min(innerWidth / 1280, innerHeight / 720);
+    EX = Math.max(0, (innerWidth / s - 1280) / 2); EY = Math.max(0, (innerHeight / s - 720) / 2);
+    stage.style.transform = `translate(${(innerWidth - 1280 * s) / 2}px,${(innerHeight - 720 * s) / 2}px) scale(${s})`;
+    onFit();
+  };
   addEventListener('resize', fit); fit();
 
   // ============ settings you may want to tweak ============
@@ -12,13 +20,19 @@
   const FEET_Y = 600, PRES_Y = 645;
 
   const M = await (await fetch('img/manifest.json')).json();
-  const frameUrl = (a, i) => `img/char/${a}/${String(i).padStart(2, '0')}.png`;
   const urls = Object.values(M.sprites).filter(s => !s.file.startsWith('buzzer')).map(s => 'img/' + s.file);
-  for (const [a, c] of Object.entries(M.chars)) for (let i = 0; i < c.n; i++) urls.push(frameUrl(a, i));
-  await Promise.all(urls.map(u => new Promise(r => { const i = new Image(); i.onload = i.onerror = r; i.src = u; })));
+  for (const c of Object.values(M.chars)) urls.push('img/' + c.file);
+  const missing = [];
+  for (const n of ['bg2', 'bg4', 'bg5', 'box', 'decor', 'lights_off', 'lights_on', 'present', 'mark_o', 'mark_x', 'snowball', 'title', 'dot1', 'dot2', 'dot3']) if (!M.sprites[n]) missing.push('manifest: ' + n);
+  for (const n of Object.keys(FPS)) if (!M.chars[n]) missing.push('manifest: character ' + n);
+  await Promise.all(urls.map(u => new Promise(r => { const i = new Image(); i.onload = r; i.onerror = () => { missing.push(u); r(); }; i.src = u; })));
+  if (missing.length) {
+    const b = h('div', 'abs'); b.style.cssText = 'left:0;top:0;width:1280px;z-index:50;background:#b3261e;color:#fff;font-size:20px;padding:4px 10px';
+    b.textContent = 'Missing files (' + missing.length + '): ' + missing.slice(0, 4).join(', '); ui.append(b); console.warn('Missing files', missing);
+  }
 
   const spr = (name, cls) => {
-    const s = M.sprites[name], e = document.createElement('img');
+    const s = M.sprites[name] || { file: 'missing.png', x: 0, y: 0, w: 0, h: 0 }, e = document.createElement('img');
     e.src = 'img/' + s.file; e.draggable = false; e.className = 'abs ' + (cls || '');
     Object.assign(e.style, { left: s.x + 'px', top: s.y + 'px', width: s.w + 'px', height: s.h + 'px' });
     return e;
@@ -61,38 +75,75 @@
   addEventListener('pointerdown', () => AC && AC.state === 'suspended' && AC.resume());
 
   // ============ scene ============
-  $('#layerBg').append(spr('bg2'), spr('bg4'));
-  $('#layerFg').append(spr('bg5'));
+  // backdrop: the hills stretch sideways and the trees stay at the window edges, so wide windows have no empty margins
+  const bg2 = spr('bg2'), bg4 = spr('bg4'); let bg3 = null;
+  const fillBot = h('div', 'abs'); fillBot.style.cssText = 'top:719px;background:#fff';
+  $('#layerBg').append(bg2, bg4, fillBot);
+  const treeL = h('div', 'abs'), treeR = h('div', 'abs');
+  for (const t of [treeL, treeR]) t.style.cssText += ';top:0;width:640px;height:720px;overflow:hidden';
+  const tl = spr('bg5'), tr = spr('bg5'); tr.style.left = (M.sprites.bg5 ? M.sprites.bg5.x - 640 : -640) + 'px';
+  treeL.append(tl); treeR.append(tr); $('#layerFg').append(treeL, treeR);
+  // optional extra layer: put Background_3.png (or the processed bg3.png) in public/img and it appears between the hills
+  (function () {
+    const cand = M.sprites.bg3 ? [{ src: 'img/' + M.sprites.bg3.file, ...M.sprites.bg3 }] : [];
+    cand.push({ src: 'img/Background_3.png', x: 0, y: 0, w: 1280, h: 720 });
+    (function next(i) {
+      if (i >= cand.length) return;
+      const c = cand[i], im = new Image(); im.draggable = false;
+      im.onload = () => { im.className = 'abs'; im._x = c.x; im._w = c.w; Object.assign(im.style, { top: c.y + 'px', height: c.h + 'px' }); bg2.after(im); bg3 = im; onFit(); };
+      im.onerror = () => next(i + 1); im.src = c.src + '?v=' + Date.now();
+    })(0);
+  })();
+  if (M.sprites.bg2) { bg2._x = M.sprites.bg2.x; bg2._w = M.sprites.bg2.w; } if (M.sprites.bg4) { bg4._x = M.sprites.bg4.x; bg4._w = M.sprites.bg4.w; }
   const qbox = h('div', 'abs'); qbox.style.cssText = 'left:0;top:0;width:1280px;height:720px;pointer-events:none';
   const qtext = h('div', 'abs qtext'); const qicon = h('img', 'abs qicon');
   const lon = spr('lights_on', 'lon');
-  qbox.append(spr('box'), qtext, spr('decor'), spr('lights_off'), lon, qicon);
+  qbox.append(spr('box'), qtext, spr('lights_off'), lon, spr('decor'), qicon);
   world.append(qbox);
-  function setBox(nodes) {
-    qtext.textContent = '';
-    const inner = h('div', 'inner'); inner.append(...nodes); qtext.append(inner);
+  function fitBox() {
+    const inner = qtext.firstChild; if (!inner) return;
     let s = 66; qtext.style.fontSize = s + 'px';
     while (s > 22 && inner.offsetHeight > qtext.clientHeight) { s -= 2; qtext.style.fontSize = s + 'px'; }
   }
+  function setBox(nodes) {
+    qtext.textContent = '';
+    const inner = h('div', 'inner'); inner.append(...nodes); qtext.append(inner); fitBox();
+  }
+  if (document.fonts) document.fonts.ready.then(fitBox);
 
-  // snow: three layers, slow & small at the back, fast & big in front
-  function snowLayer(cv, n, r0, r1, v0, v1, alpha) {
-    const ctx = cv.getContext('2d');
-    const f = Array.from({ length: n }, () => ({ x: Math.random() * 1280, y: Math.random() * 720, r: r0 + Math.random() * (r1 - r0), v: v0 + Math.random() * (v1 - v0), p: Math.random() * 6.28, d: 10 + Math.random() * 25 }));
-    return dt => {
-      ctx.clearRect(0, 0, 1280, 720);
-      for (const s of f) {
-        s.y += s.v * dt; s.p += dt * .9; s.x += Math.sin(s.p) * s.d * dt + 6 * dt;
-        if (s.y > 735) { s.y = -15; s.x = Math.random() * 1280; } if (s.x > 1300) s.x = -20;
-        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283);
-        ctx.fillStyle = `rgba(255,255,255,${alpha})`; ctx.fill();
-        ctx.lineWidth = s.r > 6 ? 2.5 : 1.2; ctx.strokeStyle = 'rgba(130,195,230,.55)'; ctx.stroke();
-      }
+  // snow: three layers, slow & small at the back, big & fast in front. Each one fills the whole window.
+  function snowLayer(cv, n, r0, r1, v0, v1, alpha, clear) {
+    const ctx = cv.getContext('2d'); let f = [];
+    return {
+      reset() {
+        const W = cv.width, H = cv.height, k = Math.round(n * (W * H) / (1280 * 720));
+        f = Array.from({ length: k }, () => ({ x: Math.random() * W, y: Math.random() * H, r: r0 + Math.random() * (r1 - r0), v: v0 + Math.random() * (v1 - v0), p: Math.random() * 6.28, d: 10 + Math.random() * 25 }));
+      },
+      draw(dt) {
+        const W = cv.width, H = cv.height; if (clear) ctx.clearRect(0, 0, W, H);
+        for (const s of f) {
+          s.y += s.v * dt; s.p += dt * .9; s.x += Math.sin(s.p) * s.d * dt + 6 * dt;
+          if (s.y > H + 15) { s.y = -15; s.x = Math.random() * W; } if (s.x > W + 20) s.x = -20;
+          ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fillStyle = `rgba(255,255,255,${alpha})`; ctx.fill();
+          ctx.lineWidth = s.r > 6 ? 2.5 : 1.4; ctx.strokeStyle = 'rgba(130,195,230,.55)'; ctx.stroke();
+        }
+      },
     };
   }
-  const sb = snowLayer($('#snowBack'), 130, 1.5, 3.5, 20, 45, .75);
-  const snowMid = (() => { const ctx = $('#snowBack').getContext('2d'); const f = Array.from({ length: 55 }, () => ({ x: Math.random() * 1280, y: Math.random() * 720, r: 3.5 + Math.random() * 2.5, v: 55 + Math.random() * 40, p: Math.random() * 6.28, d: 20 + Math.random() * 25 })); return dt => { for (const s of f) { s.y += s.v * dt; s.p += dt; s.x += Math.sin(s.p) * s.d * dt + 10 * dt; if (s.y > 735) { s.y = -15; s.x = Math.random() * 1280; } if (s.x > 1300) s.x = -20; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.283); ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.fill(); ctx.lineWidth = 1.8; ctx.strokeStyle = 'rgba(130,195,230,.6)'; ctx.stroke(); } }; })();
-  const snowFront = snowLayer($('#snowFront'), 16, 7, 13, 230, 330, .92);
+  const snowLayers = [snowLayer($('#snowBack'), 130, 1.5, 3.5, 20, 45, .75, true), snowLayer($('#snowBack'), 55, 3.5, 6, 55, 95, .9, false), snowLayer($('#snowFront'), 16, 7, 13, 230, 330, .92, true)];
+  onFit = () => {
+    for (const el of [bg2, bg3, bg4]) {
+      if (!el) continue;
+      if (el._x === 0 && el._w === 1280) { el.style.left = -EX + 'px'; el.style.width = 1280 + 2 * EX + 'px'; }
+    }
+    Object.assign(fillBot.style, { left: -EX + 'px', width: 1280 + 2 * EX + 'px', height: EY + 3 + 'px' });
+    treeL.style.left = -EX + 'px'; treeR.style.left = 640 + EX + 'px';
+    for (const id of ['#snowBack', '#snowFront']) {
+      const cv = $(id); cv.width = Math.ceil(1280 + 2 * EX); cv.height = Math.ceil(720 + 2 * EY); cv.style.left = -EX + 'px'; cv.style.top = -EY + 'px';
+    }
+    snowLayers.forEach(L => L.reset());
+  };
+  onFit();
 
   // ============ teams ============
   const teams = new Map(); let colors = [], goal = 0, layoutKey = '', lastState = null;
@@ -100,13 +151,18 @@
   function makeTeam(t) {
     const T = { id: t.id, color: t.color, shown: 0, slots: [], freeze: false, anim: null };
     T.root = h('div', 'abs team'); T.root.style.cssText = 'left:0;top:0;width:1280px;height:720px;pointer-events:none';
-    T.ring = h('div', 'abs ring'); T.img = h('img', 'abs'); T.img.draggable = false;
+    T.ring = h('div', 'abs ring'); T.img = h('div', 'abs'); T.img.style.backgroundRepeat = 'no-repeat';
     T.img.style.filter = colors[t.color] ? colors[t.color].filter : '';
     T.ring.style.setProperty('--c', colors[t.color].css);
     T.slotBox = h('div'); T.label = h('div', 'abs label'); T.label.style.setProperty('--c', colors[t.color].css);
     T.root.append(T.ring, T.img, T.slotBox, T.label);
+    T.paint = () => {                     // show one frame of an animation strip
+      const f = T.frame; if (!f || !T.size) return; const c = M.chars[f.name] || M.chars.idle;
+      Object.assign(T.img.style, { backgroundImage: `url(img/${c.file})`, backgroundSize: `${c.n * T.size}px ${T.size}px`, backgroundPosition: `${-f.fr * T.size}px 0` });
+    };
+    T.setFrame = (name, fr) => { T.frame = { name, fr }; T.paint(); };
     T.play = (name, o = {}) => {
-      T.anim = { name, n: M.chars[name].n, fps: o.fps || FPS[name] || 8, t0: performance.now() - (o.offset || 0), loop: !!o.loop, hold: !!o.hold, marks: o.marks || {}, fired: {}, last: -1, onDone: o.onDone };
+      T.anim = { name, n: (M.chars[name] || M.chars.idle).n, fps: o.fps || FPS[name] || 8, t0: null, off: o.offset || 0, loop: !!o.loop, hold: !!o.hold, marks: o.marks || {}, fired: {}, last: -1, onDone: o.onDone };
       T.img.style.transform = o.flip ? 'scaleX(-1)' : '';
     };
     T.play('idle', { loop: true, offset: Math.random() * 4000 });
@@ -118,20 +174,21 @@
     list.forEach((t, i) => {
       const T = teams.get(t.id); T.f = f; T.cx = 640 + (i - (n - 1) / 2) * pitch;
       T.left = T.cx - 180 * f; T.top = FEET_Y - 334 * f; T.size = 360 * f;
-      Object.assign(T.img.style, { left: T.left + 'px', top: T.top + 'px', width: T.size + 'px', height: T.size + 'px' });
+      Object.assign(T.img.style, { left: T.left + 'px', top: T.top + 'px', width: T.size + 'px', height: T.size + 'px' }); T.paint();
       place(T.ring, T.cx, FEET_Y - 4, 210 * f / .64, 44 * f / .64);
       Object.assign(T.label.style, { left: T.cx - 120 + 'px', top: PRES_Y + 42 + 'px', width: '240px' });
-      // present slots
-      const sw = Math.min(64, .92 * pitch / st.cfg.goal);
-      if (T.goal !== st.cfg.goal || T.sw !== sw) {
-        T.slotBox.textContent = ''; T.slots = []; T.shown = 0; T.goal = st.cfg.goal; T.sw = sw;
-        for (let k = 0; k < st.cfg.goal; k++) {
-          const dot = M.sprites['dot' + (k % 3 + 1)], e = h('img', 'abs'); e.src = 'img/dot' + (k % 3 + 1) + '.png';
-          const sx = T.cx + (k - (st.cfg.goal - 1) / 2) * sw, d = sw / 64 * .9;
-          place(e, sx, PRES_Y + 6, dot.w * d, dot.h * d); T.slotBox.append(e);
-          T.slots.push({ sx, pres: null });
-        }
+      // present slots: rebuilt when the goal changes, re-centred under the character whenever the layout changes
+      const sw = Math.min(64, .92 * pitch / st.cfg.goal); T.sw = sw;
+      if (T.goal !== st.cfg.goal) {
+        T.slotBox.textContent = ''; T.slots = []; T.shown = 0; T.goal = st.cfg.goal;
+        for (let k = 0; k < st.cfg.goal; k++) { const e = h('img', 'abs'); e.src = 'img/dot' + (k % 3 + 1) + '.png'; T.slotBox.append(e); T.slots.push({ dot: e, k, pres: null }); }
       }
+      const d = sw / 64 * .9, ph = sw * .95, pw = ph * M.sprites.present.w / M.sprites.present.h;
+      T.slots.forEach(sl => {
+        sl.sx = T.cx + (sl.k - (st.cfg.goal - 1) / 2) * sw;
+        const dot = M.sprites['dot' + (sl.k % 3 + 1)]; place(sl.dot, sl.sx, PRES_Y + 6, dot.w * d, dot.h * d);
+        if (sl.pres) place(sl.pres, sl.sx, PRES_Y, pw, ph);
+      });
     });
   }
   function ensureTeams(st) {
@@ -143,7 +200,7 @@
   }
   function syncPresents(T, count, silent) {
     if (T.freeze) return;
-    const ph = T.sw * .95, pw = ph * 439 / 506;
+    const ph = T.sw * .95, pw = ph * M.sprites.present.w / M.sprites.present.h;
     while (T.shown < count && T.slots[T.shown]) {
       const s = T.slots[T.shown], p = h('img', 'abs pres' + (silent ? '' : ' pop')); p.src = 'img/present.png'; place(p, s.sx, PRES_Y, pw, ph);
       T.slotBox.append(p); s.pres = p; T.shown++;
@@ -154,22 +211,26 @@
     }
   }
 
-  // animation ticker
+  // animation ticker: time based; an animation starts at its first drawn frame and pauses while the tab is hidden
   let last = performance.now();
+  const run = f => { try { f(); } catch (e) { console.error(e); } };
   function tick(now) {
-    const dt = Math.min(.1, (now - last) / 1000); last = now;
+    const gap = now - last, dt = Math.min(.1, gap / 1000); last = now;
     for (const T of teams.values()) {
       const a = T.anim; if (!a) continue;
-      const fi = Math.floor((now - a.t0) / 1000 * a.fps); let fr;
+      if (a.t0 == null) a.t0 = now - a.off; else if (gap > 400) a.t0 += gap;
+      const fi = Math.max(0, Math.floor((now - a.t0) / 1000 * a.fps)); let fr;
       if (a.loop) fr = fi % a.n;
-      else if (fi >= a.n) { if (a.hold) fr = a.n - 1; else { const cb = a.onDone; T.play('idle', { loop: true }); cb && cb(); continue; } }
-      else fr = fi;
+      else if (fi >= a.n) {
+        for (const k in a.marks) if (!a.fired[k]) { a.fired[k] = 1; run(a.marks[k]); }
+        if (a.hold) fr = a.n - 1; else { const cb = a.onDone; T.play('idle', { loop: true }); cb && run(cb); continue; }
+      } else fr = fi;
       if (fr !== a.last) {
-        a.last = fr; T.img.src = frameUrl(a.name, fr);
-        for (const k in a.marks) if (fr >= +k && !a.fired[k]) { a.fired[k] = 1; a.marks[k](); }
+        a.last = fr; T.setFrame(a.name, fr);
+        for (const k in a.marks) if (fr >= +k && !a.fired[k]) { a.fired[k] = 1; run(a.marks[k]); }
       }
     }
-    sb(dt); snowMid(dt); snowFront(dt);
+    for (const L of snowLayers) L.draw(dt);
     requestAnimationFrame(tick);
   }
   requestAnimationFrame(tick);
@@ -203,7 +264,8 @@
     if (!A) return;
     const flip = B ? B.cx > A.cx : A.cx < 640;               // the drawn throw goes to the left; flip it for throws to the right
     if (B) B.freeze = true;
-    stamp('mark_o'); sfx('correct');
+    run(() => { stamp('mark_o'); sfx('correct'); });
+    if (B) setTimeout(() => { if (B.freeze) { B.freeze = false; const cur = lastState.teams.find(t => t.id === B.id); if (cur) syncPresents(B, cur.presents); } }, 6000);
     A.play('throw', {
       flip, marks: {
         [RELEASE_FRAME]: () => {
@@ -224,18 +286,17 @@
   socket.on('fx', e => {
     const T = teams.get(e.team);
     switch (e.t) {
-      case 'open': sfx('open'); break;
-      case 'buzz': sfx('buzz'); T && T.play('answer', { hold: true }); break;
-      case 'correct': stamp('mark_o'); sfx('correct'); setTimeout(() => sfx('present'), 250); T && T.play('yes'); break;
-      case 'wrong': stamp('mark_x'); sfx('wrong'); T && T.play('no'); break;
+      case 'open': run(() => sfx('open')); break;
+      case 'buzz': T && T.play('answer', { hold: true }); run(() => sfx('buzz')); break;
+      case 'correct': T && T.play('yes'); run(() => { stamp('mark_o'); sfx('correct'); setTimeout(() => run(() => sfx('present')), 250); }); break;
+      case 'wrong': T && T.play('no'); run(() => { stamp('mark_x'); sfx('wrong'); }); break;
       case 'snowball': doSnowball(e.from, e.to); break;
       case 'roundWon': case 'final':
         setTimeout(() => {
-          sfx('win');
           for (const X of teams.values()) e.winners.includes(X.id) ? X.play('yes', { loop: true }) : X.play('no');
+          run(() => sfx('win'));
         }, e.t === 'final' ? 300 : e.delay);
         break;
-      case 'question': break;
     }
   });
 
@@ -312,7 +373,7 @@
     };
     const ri = h('div', 'abs'); ri.id = 'remoteInfo';
     ri.innerHTML = `Teacher remote: <b>${ack.base.replace(/^https?:\/\//, '')}/teacher</b> &nbsp; room <b>${ack.code}</b> &nbsp; PIN <b>${ack.pin}</b>`;
-    const hint = h('div', 'abs', 'Space next · Y correct · N wrong · S skip · R remote'); hint.id = 'hint';
+    const hint = h('div', 'abs', 'Space next · Y correct · N wrong · S skip · R remote · ' + VERSION); hint.id = 'hint';
     ui.append(ri, hint);
   }
   function renderLobby(st) {

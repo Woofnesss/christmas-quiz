@@ -1,7 +1,7 @@
 """Turns the raw 1280x720 art exports into the web-ready files in public/img.
 
 Usage:  python3 tools/process_art.py <folder with the PNGs> <folder with the Character_Animation subfolders>
-Re-run it whenever you re-export art. Characters are cleaned up and shrunk to 360x360 (half size).
+Re-run it whenever you re-export art. Characters are cleaned up, shrunk to 360x360 (half size) and packed into one strip per animation.
 Needs:  pip install pillow numpy scipy
 """
 import sys, os, json, glob
@@ -75,15 +75,14 @@ def unify_fill(a):
 NAMES = {'Character+idle': 'idle', 'Answer': 'answer', 'Yes': 'yes', 'No': 'no', 'Throw': 'throw', 'Hit': 'hit'}
 for folder, name in NAMES.items():
     files = sorted(glob.glob(os.path.join(CHARS, folder, '*.png')))
-    od = os.path.join(OUT, 'char', name)
-    os.makedirs(od, exist_ok=True)
+    strip = Image.new('RGBA', (360 * len(files), 360), (0, 0, 0, 0))     # one horizontal strip per animation
     for i, f in enumerate(files):
         a = np.array(Image.open(f).convert('RGBA'))
         a = unify_fill(clean_background(a))
-        im = Image.fromarray(a).resize((360, 360), Image.LANCZOS)
-        im = im.quantize(colors=96, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
-        im.save(os.path.join(od, f'{i:02d}.png'), optimize=True)
-    manifest['chars'][name] = {'n': len(files)}
+        strip.paste(Image.fromarray(a).resize((360, 360), Image.LANCZOS), (i * 360, 0))
+    strip = strip.quantize(colors=128, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    strip.save(os.path.join(OUT, f'char_{name}.png'), optimize=True)
+    manifest['chars'][name] = {'n': len(files), 'file': f'char_{name}.png'}
     print(name, len(files), 'frames')
 
 json.dump(manifest, open(os.path.join(OUT, 'manifest.json'), 'w'), indent=1)
