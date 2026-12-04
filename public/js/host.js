@@ -1,6 +1,6 @@
-// Christmas Quiz host screen - version 3
+// Christmas Quiz host screen - version 4
 (async () => {
-  const VERSION = 'v3';
+  const VERSION = 'v4';
   const socket = io();
   const stage = $('#stage'), world = $('#world'), ui = $('#ui');
   let EX = 0, EY = 0, onFit = () => { };   // extra stage units visible beyond the artwork on wide / tall windows
@@ -96,10 +96,34 @@
   })();
   if (M.sprites.bg2) { bg2._x = M.sprites.bg2.x; bg2._w = M.sprites.bg2.w; } if (M.sprites.bg4) { bg4._x = M.sprites.bg4.x; bg4._w = M.sprites.bg4.w; }
   const qbox = h('div', 'abs'); qbox.style.cssText = 'left:0;top:0;width:1280px;height:720px;pointer-events:none';
-  const qtext = h('div', 'abs qtext'); const qicon = h('img', 'abs qicon');
+  const qtext = h('div', 'abs qtext'), qhint = h('div', 'abs qhint'), qicon = h('img', 'abs qicon');
   const lon = spr('lights_on', 'lon');
-  qbox.append(spr('box'), qtext, spr('lights_off'), lon, spr('decor'), qicon);
+  qbox.append(spr('box'), qtext, spr('lights_off'), lon, spr('decor'), qhint, qicon);
   world.append(qbox);
+  // The instruction at the start of a question ("Fill the gap:", "Put in order:" ...) becomes a small grey Japanese hint,
+  // and the answer choices "(am / is / are)" move to their own line. Questions without a known prefix are shown as they are.
+  const HINTS = [
+    [/^Put in order:\s*/i, '正しい語順に並べかえよう'], [/^Say in English:\s*/i, '英語で言おう'],
+    [/^Make a question:\s*/i, '疑問文にしよう'], [/^Make it negative:\s*/i, '否定文にしよう'],
+    [/^Answer in English:\s*/i, '英語で答えよう'], [/^Answer:\s*/i, '英語で答えよう'], [/^Speak:\s*/i, '英語で話そう'],
+    [/^Which is correct\?\s*/i, '正しいのはどっち？'], [/^Say the comparative:\s*/i, '比較級を言おう'],
+    [/^Say the superlative:\s*/i, '最上級を言おう'], [/^Say the past participle:\s*/i, '過去分詞を言おう'],
+    [/^Say the "s" form:\s*/i, '三単現の s の形を言おう'], [/^Plural:\s*/i, '複数形を言おう'],
+    [/^Rewrite with "to":\s*/i, '"to" を使って書きかえよう'], [/^Take out the relative pronoun:\s*/i, '関係代名詞を省略しよう'],
+    [/^Join the sentences:\s*/i, '1つの文にしよう'], [/^Ask politely:\s*/i, 'ていねいにたずねよう'],
+  ];
+  function splitPrompt(text) {
+    let hint = '', main = String(text).trim(), m;
+    if ((m = main.match(/^Say in English \(use '(\w+)'\):\s*/i))) { hint = `英語で言おう（${m[1]} を使う）`; main = main.slice(m[0].length); }
+    else if ((m = main.match(/^Fill the gap:\s*/i))) { hint = '空所に入る言葉を答えよう'; main = main.slice(m[0].length); }
+    else for (const [re, jp] of HINTS) { if ((m = main.match(re))) { hint = jp; main = main.slice(m[0].length); break; } }
+    if (hint === '英語で話そう' && (m = main.match(/^Finish:\s*/i))) { hint = '続きを英語で話そう'; main = main.slice(m[0].length); }
+    let choices = '';
+    const c = main.match(/\s*\(([^()]*\s\/\s[^()]*)\)\s*$/);
+    if (c) { choices = '(' + c[1] + ')'; main = main.slice(0, c.index).trim(); if (hint === '空所に入る言葉を答えよう') hint = '（　）に入る語を選ぼう'; }
+    const ab = main.match(/^(A:\s.*?)\s+(B:\s.*)$/);
+    return { hint, lines: ab ? [ab[1], ab[2]] : [main], choices };
+  }
   function fitBox() {
     const inner = qtext.firstChild; if (!inner) return;
     let s = 66; qtext.style.fontSize = s + 'px';
@@ -322,12 +346,14 @@
     const q = st.q, showQ = ['reading', 'open', 'buzzed', 'wrong', 'reveal'].includes(st.phase) && q;
     qicon.style.display = showQ ? '' : 'none';
     if (showQ) qicon.src = q.type === 'snowball' ? 'img/snowball.png' : 'img/present.png';
+    const parts = showQ ? splitPrompt(q.text) : { hint: '', lines: [], choices: '' };
+    qhint.textContent = parts.hint;
     const key = st.phase + '|' + st.roundIdx + '|' + st.qNum;
     if (key !== render.key || st.phase === 'final') {
       render.key = key; clearTimeout(render.bt);
       if (st.phase === 'roundIntro') setBox([h('div', '', 'Round ' + (st.roundIdx + 1)), h('div', 'sub', st.roundName)]);
-      else if (showQ && st.phase !== 'reveal') setBox([h('div', '', q.text)]);
-      else if (st.phase === 'reveal') setBox([h('div', 'q2', q.text), h('div', 'ans', q.answer || '')]);
+      else if (showQ && st.phase !== 'reveal') setBox([...parts.lines.map(l => h('div', '', l)), ...(parts.choices ? [h('div', 'choices', parts.choices)] : [])]);
+      else if (st.phase === 'reveal') setBox([h('div', 'q2', parts.lines.join('  ')), h('div', 'ans', q.answer || '')]);
       else if (st.phase === 'roundEnd') render.bt = setTimeout(() => {
         const names = st.winners.map(id => (st.teams.find(t => t.id === id) || {}).name);
         setBox([h('div', '', !names.length ? 'No winner this round' : names.length > 1 ? names.join(' & ') + ' draw!' : names[0] + ' team wins!'), h('div', 'sub', 'Round ' + (st.roundIdx + 1) + ' of ' + st.roundCount)]);
