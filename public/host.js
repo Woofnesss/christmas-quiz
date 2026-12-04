@@ -1,4 +1,6 @@
+// Christmas Quiz host screen - version 4
 (async () => {
+  const VERSION = 'v4';
   const socket = io();
   const stage = $('#stage'), world = $('#world'), ui = $('#ui');
   let EX = 0, EY = 0, onFit = () => { };   // extra stage units visible beyond the artwork on wide / tall windows
@@ -18,9 +20,8 @@
   const FEET_Y = 600, PRES_Y = 645;
 
   const M = await (await fetch('img/manifest.json')).json();
-  const frameUrl = (a, i) => `img/char/${a}/${String(i).padStart(2, '0')}.png`;
   const urls = Object.values(M.sprites).filter(s => !s.file.startsWith('buzzer')).map(s => 'img/' + s.file);
-  for (const [a, c] of Object.entries(M.chars)) for (let i = 0; i < c.n; i++) urls.push(frameUrl(a, i));
+  for (const c of Object.values(M.chars)) urls.push('img/' + c.file);
   const missing = [];
   for (const n of ['bg2', 'bg4', 'bg5', 'box', 'decor', 'lights_off', 'lights_on', 'present', 'mark_o', 'mark_x', 'snowball', 'title', 'dot1', 'dot2', 'dot3']) if (!M.sprites[n]) missing.push('manifest: ' + n);
   for (const n of Object.keys(FPS)) if (!M.chars[n]) missing.push('manifest: character ' + n);
@@ -95,10 +96,34 @@
   })();
   if (M.sprites.bg2) { bg2._x = M.sprites.bg2.x; bg2._w = M.sprites.bg2.w; } if (M.sprites.bg4) { bg4._x = M.sprites.bg4.x; bg4._w = M.sprites.bg4.w; }
   const qbox = h('div', 'abs'); qbox.style.cssText = 'left:0;top:0;width:1280px;height:720px;pointer-events:none';
-  const qtext = h('div', 'abs qtext'); const qicon = h('img', 'abs qicon');
+  const qtext = h('div', 'abs qtext'), qhint = h('div', 'abs qhint'), qicon = h('img', 'abs qicon');
   const lon = spr('lights_on', 'lon');
-  qbox.append(spr('box'), qtext, spr('lights_off'), lon, spr('decor'), qicon);
+  qbox.append(spr('box'), qtext, spr('lights_off'), lon, spr('decor'), qhint, qicon);
   world.append(qbox);
+  // The instruction at the start of a question ("Fill the gap:", "Put in order:" ...) becomes a small grey Japanese hint,
+  // and the answer choices "(am / is / are)" move to their own line. Questions without a known prefix are shown as they are.
+  const HINTS = [
+    [/^Put in order:\s*/i, '正しい語順に並べかえよう'], [/^Say in English:\s*/i, '英語で言おう'],
+    [/^Make a question:\s*/i, '疑問文にしよう'], [/^Make it negative:\s*/i, '否定文にしよう'],
+    [/^Answer in English:\s*/i, '英語で答えよう'], [/^Answer:\s*/i, '英語で答えよう'], [/^Speak:\s*/i, '英語で話そう'],
+    [/^Which is correct\?\s*/i, '正しいのはどっち？'], [/^Say the comparative:\s*/i, '比較級を言おう'],
+    [/^Say the superlative:\s*/i, '最上級を言おう'], [/^Say the past participle:\s*/i, '過去分詞を言おう'],
+    [/^Say the "s" form:\s*/i, '三単現の s の形を言おう'], [/^Plural:\s*/i, '複数形を言おう'],
+    [/^Rewrite with "to":\s*/i, '"to" を使って書きかえよう'], [/^Take out the relative pronoun:\s*/i, '関係代名詞を省略しよう'],
+    [/^Join the sentences:\s*/i, '1つの文にしよう'], [/^Ask politely:\s*/i, 'ていねいにたずねよう'],
+  ];
+  function splitPrompt(text) {
+    let hint = '', main = String(text).trim(), m;
+    if ((m = main.match(/^Say in English \(use '(\w+)'\):\s*/i))) { hint = `英語で言おう（${m[1]} を使う）`; main = main.slice(m[0].length); }
+    else if ((m = main.match(/^Fill the gap:\s*/i))) { hint = '空所に入る言葉を答えよう'; main = main.slice(m[0].length); }
+    else for (const [re, jp] of HINTS) { if ((m = main.match(re))) { hint = jp; main = main.slice(m[0].length); break; } }
+    if (hint === '英語で話そう' && (m = main.match(/^Finish:\s*/i))) { hint = '続きを英語で話そう'; main = main.slice(m[0].length); }
+    let choices = '';
+    const c = main.match(/\s*\(([^()]*\s\/\s[^()]*)\)\s*$/);
+    if (c) { choices = '(' + c[1] + ')'; main = main.slice(0, c.index).trim(); if (hint === '空所に入る言葉を答えよう') hint = '（　）に入る語を選ぼう'; }
+    const ab = main.match(/^(A:\s.*?)\s+(B:\s.*)$/);
+    return { hint, lines: ab ? [ab[1], ab[2]] : [main], choices };
+  }
   function fitBox() {
     const inner = qtext.firstChild; if (!inner) return;
     let s = 66; qtext.style.fontSize = s + 'px';
@@ -150,11 +175,16 @@
   function makeTeam(t) {
     const T = { id: t.id, color: t.color, shown: 0, slots: [], freeze: false, anim: null };
     T.root = h('div', 'abs team'); T.root.style.cssText = 'left:0;top:0;width:1280px;height:720px;pointer-events:none';
-    T.ring = h('div', 'abs ring'); T.img = h('img', 'abs'); T.img.draggable = false;
+    T.ring = h('div', 'abs ring'); T.img = h('div', 'abs'); T.img.style.backgroundRepeat = 'no-repeat';
     T.img.style.filter = colors[t.color] ? colors[t.color].filter : '';
     T.ring.style.setProperty('--c', colors[t.color].css);
     T.slotBox = h('div'); T.label = h('div', 'abs label'); T.label.style.setProperty('--c', colors[t.color].css);
     T.root.append(T.ring, T.img, T.slotBox, T.label);
+    T.paint = () => {                     // show one frame of an animation strip
+      const f = T.frame; if (!f || !T.size) return; const c = M.chars[f.name] || M.chars.idle;
+      Object.assign(T.img.style, { backgroundImage: `url(img/${c.file})`, backgroundSize: `${c.n * T.size}px ${T.size}px`, backgroundPosition: `${-f.fr * T.size}px 0` });
+    };
+    T.setFrame = (name, fr) => { T.frame = { name, fr }; T.paint(); };
     T.play = (name, o = {}) => {
       T.anim = { name, n: (M.chars[name] || M.chars.idle).n, fps: o.fps || FPS[name] || 8, t0: null, off: o.offset || 0, loop: !!o.loop, hold: !!o.hold, marks: o.marks || {}, fired: {}, last: -1, onDone: o.onDone };
       T.img.style.transform = o.flip ? 'scaleX(-1)' : '';
@@ -168,7 +198,7 @@
     list.forEach((t, i) => {
       const T = teams.get(t.id); T.f = f; T.cx = 640 + (i - (n - 1) / 2) * pitch;
       T.left = T.cx - 180 * f; T.top = FEET_Y - 334 * f; T.size = 360 * f;
-      Object.assign(T.img.style, { left: T.left + 'px', top: T.top + 'px', width: T.size + 'px', height: T.size + 'px' });
+      Object.assign(T.img.style, { left: T.left + 'px', top: T.top + 'px', width: T.size + 'px', height: T.size + 'px' }); T.paint();
       place(T.ring, T.cx, FEET_Y - 4, 210 * f / .64, 44 * f / .64);
       Object.assign(T.label.style, { left: T.cx - 120 + 'px', top: PRES_Y + 42 + 'px', width: '240px' });
       // present slots: rebuilt when the goal changes, re-centred under the character whenever the layout changes
@@ -220,7 +250,7 @@
         if (a.hold) fr = a.n - 1; else { const cb = a.onDone; T.play('idle', { loop: true }); cb && run(cb); continue; }
       } else fr = fi;
       if (fr !== a.last) {
-        a.last = fr; T.img.src = frameUrl(a.name, fr);
+        a.last = fr; T.setFrame(a.name, fr);
         for (const k in a.marks) if (fr >= +k && !a.fired[k]) { a.fired[k] = 1; run(a.marks[k]); }
       }
     }
@@ -316,12 +346,14 @@
     const q = st.q, showQ = ['reading', 'open', 'buzzed', 'wrong', 'reveal'].includes(st.phase) && q;
     qicon.style.display = showQ ? '' : 'none';
     if (showQ) qicon.src = q.type === 'snowball' ? 'img/snowball.png' : 'img/present.png';
+    const parts = showQ ? splitPrompt(q.text) : { hint: '', lines: [], choices: '' };
+    qhint.textContent = parts.hint;
     const key = st.phase + '|' + st.roundIdx + '|' + st.qNum;
     if (key !== render.key || st.phase === 'final') {
       render.key = key; clearTimeout(render.bt);
       if (st.phase === 'roundIntro') setBox([h('div', '', 'Round ' + (st.roundIdx + 1)), h('div', 'sub', st.roundName)]);
-      else if (showQ && st.phase !== 'reveal') setBox([h('div', '', q.text)]);
-      else if (st.phase === 'reveal') setBox([h('div', 'q2', q.text), h('div', 'ans', q.answer || '')]);
+      else if (showQ && st.phase !== 'reveal') setBox([...parts.lines.map(l => h('div', '', l)), ...(parts.choices ? [h('div', 'choices', parts.choices)] : [])]);
+      else if (st.phase === 'reveal') setBox([h('div', 'q2', parts.lines.join('  ')), h('div', 'ans', q.answer || '')]);
       else if (st.phase === 'roundEnd') render.bt = setTimeout(() => {
         const names = st.winners.map(id => (st.teams.find(t => t.id === id) || {}).name);
         setBox([h('div', '', !names.length ? 'No winner this round' : names.length > 1 ? names.join(' & ') + ' draw!' : names[0] + ' team wins!'), h('div', 'sub', 'Round ' + (st.roundIdx + 1) + ' of ' + st.roundCount)]);
@@ -367,7 +399,7 @@
     };
     const ri = h('div', 'abs'); ri.id = 'remoteInfo';
     ri.innerHTML = `Teacher remote: <b>${ack.base.replace(/^https?:\/\//, '')}/teacher</b> &nbsp; room <b>${ack.code}</b> &nbsp; PIN <b>${ack.pin}</b>`;
-    const hint = h('div', 'abs', 'Space next · Y correct · N wrong · S skip · R remote'); hint.id = 'hint';
+    const hint = h('div', 'abs', 'Space next · Y correct · N wrong · S skip · R remote · ' + VERSION); hint.id = 'hint';
     ui.append(ri, hint);
   }
   function renderLobby(st) {
