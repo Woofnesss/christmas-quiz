@@ -2,12 +2,15 @@ body.host #stage { position: absolute; left: 0; top: 0; width: 1280px; height: 7
 .abs { position: absolute; }
 #stage canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
 #stage img { user-select: none; -webkit-user-drag: none; }
-.qtext { left: 170px; top: 66px; width: 810px; height: 262px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.08; padding: 0 10px; }
+.qtext { left: 180px; top: 58px; width: 900px; height: 200px; display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.08; padding: 0 10px; }
 .qtext .inner { width: 100%; }
 .qtext .sub { font-size: 0.55em; opacity: .75; }
 .qtext .ans { color: #1f7a38; margin-top: .15em; }
 .qtext .q2 { font-size: .5em; opacity: .7; }
-.qicon { left: 975px; top: 44px; width: 130px; height: 100px; object-fit: contain; }
+.qicon { left: 955px; top: 246px; width: 96px; height: 86px; object-fit: contain; }
+.qhint { left: 330px; top: 288px; width: 600px; text-align: center; font-size: 30px; font-weight: bold; line-height: 1.1; color: #8d8470; -webkit-text-stroke: 6px #fff6bd; paint-order: stroke fill; }
+.qtext .inner > div { text-wrap: balance; }
+.qtext .choices { font-size: .55em; color: #6b5f45; margin-top: .1em; }
 .lon { opacity: 0; transition: opacity .15s; }
 .lon.on { opacity: 1; animation: blink 0.9s steps(1) infinite; }
 @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
